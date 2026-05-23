@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juegos de Sayda</title>
+    <!-- Tailwind CSS para diseño fluido y moderno -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Iconos Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Configuración para modo App móvil (PWA rápida) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#030712">
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Press+Start+2P&family=Share+Tech+Mono&display=swap');
+        
+        body {
+            background-color: #030712;
+            color: #f3f4f6;
+            font-family: 'Share Tech Mono', monospace;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        .arcade-font {
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        .cyber-font {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Bloques cuadrados optimizados SIN transiciones para eliminar el lag */
+        .block-square {
+            aspect-ratio: 1 / 1;
+            will-change: background-color, box-shadow;
+        }
+
+        /* Colores optimizados para renderizado veloz por hardware */
+        .block-on {
+            background: linear-gradient(135deg, #a855f7, #ec4899); /* Tonos morados/rosas elegantes */
+            border: 1px solid #ffffff;
+            box-shadow: 0 0 8px #a855f7;
+            border-radius: 4px;
+        }
+
+        .block-off {
+            background-color: #111827;
+            border: 1px solid #1f2937;
+            border-radius: 4px;
+        }
+
+        /* Efecto scanline retro optimizado */
+        .scanlines::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.12) 50%);
+            z-index: 40;
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between select-none scanlines relative">
+
+    <!-- CANVAS PARA ANIMACIÓN INICIAL AUTOMÁTICA (Estrella optimizada, partículas y texto de bienvenida) -->
+    <canvas id="introCanvas" class="fixed inset-0 w-full h-full z-50 bg-black transition-opacity duration-700"></canvas>
+
+    <!-- PANTALLA DE BIENVENIDA (MENU) -->
+    <div id="screenWelcome" class="hidden fixed inset-0 z-30 flex flex-col items-center justify-center bg-gray-950 px-6 text-center">
+        <!-- Contenedor estético de neón -->
+        <div class="relative max-w-md w-full p-8 bg-gray-900/80 border-2 border-purple-500/40 rounded-3xl shadow-[0_0_40px_rgba(168,85,247,0.15)] backdrop-blur-md">
+            
+            <!-- LOGO PERSONALIZADO: Fondo Morado con "S" Blanca -->
+            <div class="w-24 h-24 mx-auto bg-gradient-to-tr from-purple-700 to-fuchsia-600 rounded-2xl flex items-center justify-center mb-6 shadow-[0_0_25px_rgba(168,85,247,0.5)] border-2 border-purple-400">
+                <span class="cyber-font text-5xl font-black text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">S</span>
+            </div>
+            
+            <h3 class="cyber-font text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400 mb-2 tracking-wide">
+                ¡BIENVENIDA, SAYDA!
+            </h3>
+            <p class="text-gray-300 text-lg mb-6">
+                ¿Qué quieres jugar hoy?
+            </p>
+
+            <div class="space-y-4">
+                <button id="btnPlayGame" class="w-full py-4 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-extrabold rounded-2xl shadow-lg shadow-purple-600/30 border border-purple-400/50 transform active:scale-95 transition text-lg uppercase tracking-wider cyber-font">
+                    Jugar Torre de Bloques 🚀
+                </button>
+
+                <!-- BOTÓN DE INSTALACIÓN ANDROID (PWA) -->
+                <button id="btnInstallApp" class="hidden w-full py-3 bg-gray-800 hover:bg-gray-750 text-purple-300 hover:text-white font-bold rounded-xl border border-purple-500/30 flex items-center justify-center gap-2 transform active:scale-95 transition text-sm cyber-font">
+                    <i data-lucide="download-cloud" class="w-5 h-5"></i> Instalar en Android (APK)
+                </button>
+            </div>
+        </div>
+        <p class="text-gray-600 text-[10px] arcade-font mt-8">SAYDA CHINCHILLA • PREMIUM SYSTEM</p>
+    </div>
+
+    <!-- PANTALLA PRINCIPAL DEL JUEGO (PANTALLA COMPLETA) -->
+    <div id="screenGame" class="hidden fixed inset-0 z-20 flex flex-col bg-gray-950 transition-all">
+        
+        <!-- CABECERA SIMPLIFICADA (Arriba dice nivel 1 nada más) -->
+        <header class="w-full py-4 px-6 flex items-center justify-between border-b border-gray-900 bg-gray-950/95 z-30">
+            <button id="btnExitGame" class="text-xs text-gray-400 hover:text-white flex items-center gap-2 transition bg-gray-900 px-3 py-1.5 rounded-lg border border-gray-800">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i> Salir
+            </button>
+            
+            <!-- Único indicador de nivel en la cabecera superior -->
+            <div class="cyber-font text-2xl font-extrabold tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-pink-500" id="headerLevel">
+                Nivel 1
+            </div>
+
+            <div class="w-12"></div> <!-- Espaciador estético para centrar el nivel -->
+        </header>
+
+        <!-- ÁREA DE JUEGO PRINCIPAL (TOCA EN CUALQUIER LADO PARA APILAR) -->
+        <main id="gameTouchArea" class="flex-grow flex items-center justify-center p-3 md:p-6 cursor-pointer relative" title="¡Haz clic o toca en cualquier lado para apilar!">
+            
+            <!-- TABLERO VERTICAL DE BLOQUES CUADRADOS (Optimizado matemáticamente para adaptarse perfectamente en aspecto 8:15 a cualquier altura o ancho de pantalla) -->
+            <div class="w-full max-w-[min(340px,calc(72vh*8/15))] aspect-[8/15] bg-gray-900/40 border-2 border-gray-800/80 rounded-2xl p-2 md:p-3 shadow-2xl flex flex-col justify-end relative overflow-hidden backdrop-blur-sm">
+                
+                <!-- Parrilla de juego -->
+                <div id="gameGrid" class="grid grid-cols-8 gap-0.5 md:gap-1 w-full h-full">
+                    <!-- Cuadrados generados dinámicamente -->
+                </div>
+
+                <!-- Indicación táctil flotante en el fondo -->
+                <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-10 select-none">
+                    <span class="cyber-font text-lg md:text-xl font-bold tracking-widest text-white uppercase text-center">Toca en cualquier parte para jugar</span>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- INTERFAZ GAME OVER / VICTORIA (OVERLAY DIGITAL) -->
+        <div id="gameOverlay" class="hidden fixed inset-0 bg-black/95 z-40 flex flex-col items-center justify-center p-6 text-center">
+            <div class="max-w-xs w-full">
+                <!-- Icono de estado -->
+                <div id="overlayIconContainer" class="w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-6 shadow-lg">
+                    <i id="overlayIcon" data-lucide="x-circle" class="w-10 h-10"></i>
+                </div>
+                
+                <h4 id="overlayTitle" class="cyber-font text-2xl font-black text-white mb-2 tracking-widest">¡GAME OVER!</h4>
+                <p id="overlayMessage" class="text-sm text-gray-400 mb-8 font-sans">Llegaste bastante lejos, ¡inténtalo de nuevo para superar tu récord!</p>
+                
+                <div class="flex flex-col gap-4">
+                    <button id="btnTryAgain" class="w-full py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold rounded-xl cyber-font transition shadow-md shadow-purple-600/25">
+                        Volver a intentar 🔄
+                    </button>
+                    <button id="btnExitToMenu" class="w-full py-3 bg-gray-900 hover:bg-gray-800 text-gray-400 hover:text-white font-bold rounded-xl cyber-font transition border border-gray-800">
+                        Salir al Menú
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCRIPT DE CONTROL TOTAL -->
+    <script>
+        // --- MOTOR DE SONIDOS RETRO (Web Audio API) ---
+        class RetroAudio {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playTone(freq, duration, type = 'square', volume = 0.08) {
+                this.init();
+                if (!this.ctx) return;
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                
+                gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            }
+
+            playExplosion() {
+                this.init();
+                if (!this.ctx) return;
+
+                const bufferSize = this.ctx.sampleRate * 1.2;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(900, this.ctx.currentTime);
+                filter.frequency.exponentialRampToValueAtTime(10, this.ctx.currentTime + 1.0);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1.1);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                const osc = this.ctx.createOscillator();
+                const oscGain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(30, this.ctx.currentTime + 0.9);
+                
+                oscGain.gain.setValueAtTime(0.12, this.ctx.currentTime);
+                oscGain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.9);
+
+                osc.connect(oscGain);
+                oscGain.connect(this.ctx.destination);
+
+                noise.start();
+                osc.start();
+
+                noise.stop(this.ctx.currentTime + 1.2);
+                osc.stop(this.ctx.currentTime + 1.2);
+            }
+
+            playHit(level) {
+                const scale = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50];
+                const freq = scale[Math.min(level, scale.length - 1)];
+                this.playTone(freq, 0.12, 'triangle', 0.12);
+            }
+
+            playMiss() {
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.linearRampToValueAtTime(35, now + 0.5);
+                
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.linearRampToValueAtTime(0.001, now + 0.5);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start();
+                osc.stop(now + 0.5);
+            }
+        }
+
+        const audio = new RetroAudio();
+
+
+        // --- ANIMACIÓN DE ENTRADA TOTALMENTE AUTOMÁTICA ---
+        const canvas = document.getElementById('introCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let particles = [];
+        let animId = null;
+
+        class Particle {
+            constructor(x, y, color, speedX, speedY, size, decay) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.speedX = speedX;
+                this.speedY = speedY;
+                this.size = size;
+                this.alpha = 1;
+                this.decay = decay;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.alpha -= this.decay;
+            }
+        }
+
+        function drawStar(cx, cy, spikes, outerRadius, innerRadius, color) {
+            let rot = Math.PI / 2 * 3;
+            let x = cx;
+            let y = cy;
+            let step = Math.PI / spikes;
+
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - outerRadius);
+            for (let i = 0; i < spikes; i++) {
+                x = cx + Math.cos(rot) * outerRadius;
+                y = cy + Math.sin(rot) * outerRadius;
+                ctx.lineTo(x, y);
+                rot += step;
+
+                x = cx + Math.cos(rot) * innerRadius;
+                y = cy + Math.sin(rot) * innerRadius;
+                ctx.lineTo(x, y);
+                rot += step;
+            }
+            ctx.lineTo(cx, cy - outerRadius);
+            ctx.closePath();
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+
+        // Ejecutar la intro de la estrella de forma fluida
+        function startAutomaticIntro() {
+            let starSize = 1;
+            const maxStarSize = window.innerWidth < 640 ? 100 : 140;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            let phase = 'zoom';
+            let textAlpha = 0;
+            let textPhaseTimer = 0;
+
+            particles = [];
+
+            function run() {
+                ctx.fillStyle = 'rgba(3, 7, 18, 0.25)'; 
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                if (phase === 'zoom') {
+                    starSize += (maxStarSize - starSize) * 0.05;
+                    
+                    let grad = ctx.createRadialGradient(centerX, centerY, 1, centerX, centerY, starSize * 1.5);
+                    grad.addColorStop(0, 'rgba(168, 85, 247, 0.35)');
+                    grad.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(centerX, centerY, starSize * 2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    drawStar(centerX, centerY, 5, starSize, starSize / 2, '#fff23e');
+
+                    if (maxStarSize - starSize < 2.5) {
+                        phase = 'burst';
+                        audio.playExplosion();
+
+                        // Partículas de alto rendimiento
+                        const colors = ['#a855f7', '#ec4899', '#3b82f6', '#eab308', '#ffffff'];
+                        for (let i = 0; i < 160; i++) {
+                            const angle = Math.random() * Math.PI * 2;
+                            const speed = 3 + Math.random() * 11;
+                            particles.push(new Particle(
+                                centerX,
+                                centerY,
+                                colors[Math.floor(Math.random() * colors.length)],
+                                Math.cos(angle) * speed,
+                                Math.sin(angle) * speed,
+                                2.5 + Math.random() * 3.5,
+                                0.012 + Math.random() * 0.015
+                            ));
+                        }
+                    }
+                } else if (phase === 'burst') {
+                    particles.forEach((p, idx) => {
+                        p.update();
+                        p.draw();
+                        if (p.alpha <= 0) particles.splice(idx, 1);
+                    });
+
+                    if (particles.length < 35) {
+                        phase = 'text';
+                    }
+                } else if (phase === 'text') {
+                    textAlpha += (1 - textAlpha) * 0.06;
+                    ctx.save();
+                    ctx.globalAlpha = textAlpha;
+                    
+                    ctx.shadowColor = '#a855f7';
+                    ctx.shadowBlur = 12;
+                    ctx.font = window.innerWidth < 640 ? "16px 'Press Start 2P'" : "22px 'Press Start 2P'";
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'center';
+                    ctx.fillText("¡BIENVENIDA", centerX, centerY - 20);
+                    
+                    ctx.font = window.innerWidth < 640 ? "14px 'Press Start 2P'" : "20px 'Press Start 2P'";
+                    ctx.fillStyle = '#a855f7';
+                    ctx.fillText("SAYDA CHINCHILLA!", centerX, centerY + 30);
+                    ctx.restore();
+
+                    textPhaseTimer++;
+                    if (textPhaseTimer > 110) {
+                        phase = 'end';
+                    }
+                } else if (phase === 'end') {
+                    canvas.classList.add('opacity-0');
+                    setTimeout(() => {
+                        cancelAnimationFrame(animId);
+                        canvas.classList.add('hidden');
+                        showWelcomeScreen();
+                    }, 700);
+                    return;
+                }
+
+                animId = requestAnimationFrame(run);
+            }
+
+            run();
+        }
+
+
+        // --- LÓGICA DEL JUEGO: RECREACIÓN DE TORRE DE CUADRADOS ---
+        const GRID_COLS = 8;
+        const GRID_ROWS = 15; 
+
+        const gameGrid = document.getElementById('gameGrid');
+        let blockGridElements = []; 
+
+        let gameActive = false;
+        let isMovingRight = true;
+        let currentLevel = 1;
+        let currentRow = 0; 
+        let currentBlockSize = 3; 
+        let currentBlockX = 0;
+        let gameSpeed = 260;
+        let logicalGrid = []; 
+        let gameLoopTimer = null;
+
+        function buildGameUI() {
+            gameGrid.innerHTML = '';
+            blockGridElements = [];
+
+            for (let r = GRID_ROWS - 1; r >= 0; r--) {
+                blockGridElements[r] = [];
+                for (let c = 0; c < GRID_COLS; c++) {
+                    const block = document.createElement('div');
+                    block.className = 'block-square block-off';
+                    block.dataset.row = r;
+                    block.dataset.col = c;
+                    gameGrid.appendChild(block);
+                    blockGridElements[r][c] = block;
+                }
+            }
+        }
+
+        function initGame() {
+            buildGameUI();
+            
+            logicalGrid = [];
+            for (let r = 0; r < GRID_ROWS; r++) {
+                logicalGrid[r] = Array(GRID_COLS).fill(0);
+            }
+
+            currentRow = 0;
+            currentLevel = 1;
+            currentBlockSize = 4; 
+            currentBlockX = 0;
+            isMovingRight = true;
+            gameSpeed = 260; 
+
+            updateLevelHeader();
+            setupNewRow();
+        }
+
+        function updateLevelHeader() {
+            document.getElementById('headerLevel').innerText = `Nivel ${currentLevel}`;
+        }
+
+        function setupNewRow() {
+            if (currentRow >= GRID_ROWS) {
+                handleVictory();
+                return;
+            }
+
+            currentBlockX = 0;
+            isMovingRight = true;
+
+            if (currentRow === 3) currentBlockSize = 3;
+            if (currentRow === 7) currentBlockSize = 2;
+            if (currentRow === 11) currentBlockSize = 1;
+
+            gameSpeed = Math.max(260 - (currentRow * 13), 60);
+
+            startBlockMovement();
+        }
+
+        function startBlockMovement() {
+            if (gameLoopTimer) clearInterval(gameLoopTimer);
+
+            gameLoopTimer = setInterval(() => {
+                clearRowUI(currentRow);
+
+                if (isMovingRight) {
+                    currentBlockX++;
+                    if (currentBlockX + currentBlockSize > GRID_COLS) {
+                        currentBlockX = GRID_COLS - currentBlockSize - 1;
+                        isMovingRight = false;
+                    }
+                } else {
+                    currentBlockX--;
+                    if (currentBlockX < 0) {
+                        currentBlockX = 1;
+                        isMovingRight = true;
+                    }
+                }
+
+                drawActiveBlock();
+                audio.playTone(380, 0.01, 'triangle', 0.03);
+
+            }, gameSpeed);
+        }
+
+        function clearRowUI(row) {
+            for (let c = 0; c < GRID_COLS; c++) {
+                updateBlockStateUI(row, c, 0);
+            }
+        }
+
+        function drawActiveBlock() {
+            for (let i = 0; i < currentBlockSize; i++) {
+                const col = currentBlockX + i;
+                if (col >= 0 && col < GRID_COLS) {
+                    updateBlockStateUI(currentRow, col, 1);
+                }
+            }
+        }
+
+        function updateBlockStateUI(row, col, state) {
+            const block = blockGridElements[row]?.[col];
+            if (!block) return;
+
+            if (state === 1) {
+                block.className = 'block-square block-on';
+            } else {
+                block.className = 'block-square block-off';
+            }
+        }
+
+        function handleStackAction() {
+            if (!gameActive) return;
+
+            clearInterval(gameLoopTimer);
+
+            if (currentRow === 0) {
+                for (let i = 0; i < currentBlockSize; i++) {
+                    const col = currentBlockX + i;
+                    logicalGrid[currentRow][col] = 1;
+                }
+                audio.playHit(currentLevel);
+                currentRow++;
+                currentLevel++;
+                updateLevelHeader();
+                setupNewRow();
+                return;
+            }
+
+            const prevRow = currentRow - 1;
+            let alignedBlocks = 0;
+            let currentLineResults = Array(GRID_COLS).fill(0);
+
+            for (let i = 0; i < currentBlockSize; i++) {
+                const col = currentBlockX + i;
+                if (logicalGrid[prevRow][col] === 1) {
+                    currentLineResults[col] = 1;
+                    alignedBlocks++;
+                }
+            }
+
+            for (let c = 0; c < GRID_COLS; c++) {
+                updateBlockStateUI(currentRow, c, currentLineResults[c]);
+                logicalGrid[currentRow][c] = currentLineResults[c];
+            }
+
+            if (alignedBlocks === 0) {
+                triggerGameOver();
+            } else {
+                currentBlockSize = alignedBlocks;
+                audio.playHit(currentLevel);
+                currentRow++;
+                currentLevel++;
+                updateLevelHeader();
+                setupNewRow();
+            }
+        }
+
+        function triggerGameOver() {
+            gameActive = false;
+            if (gameLoopTimer) clearInterval(gameLoopTimer);
+            audio.playMiss();
+
+            let blinks = 0;
+            const blink = setInterval(() => {
+                const state = blinks % 2 === 0;
+                for (let c = 0; c < GRID_COLS; c++) {
+                    updateBlockStateUI(currentRow, c, state ? 1 : 0);
+                }
+                blinks++;
+                if (blinks > 6) {
+                    clearInterval(blink);
+                    showOverlayScreen(false);
+                }
+            }, 100);
+        }
+
+        function handleVictory() {
+            gameActive = false;
+            if (gameLoopTimer) clearInterval(gameLoopTimer);
+            
+            let r = 0;
+            const winAnim = setInterval(() => {
+                if (r >= GRID_ROWS) {
+                    clearInterval(winAnim);
+                    showOverlayScreen(true);
+                    return;
+                }
+                for (let c = 0; c < GRID_COLS; c++) {
+                    updateBlockStateUI(r, c, 1);
+                }
+                audio.playTone(200 + (r * 45), 0.04, 'triangle', 0.1);
+                r++;
+            }, 45);
+        }
+
+
+        // --- MANEJO DE VISTAS Y PWA ---
+        const welcomeScreen = document.getElementById('screenWelcome');
+        const gameScreen = document.getElementById('screenGame');
+        const overlayScreen = document.getElementById('gameOverlay');
+        const btnInstall = document.getElementById('btnInstallApp');
+
+        function showWelcomeScreen() {
+            welcomeScreen.classList.remove('hidden');
+        }
+
+        function showOverlayScreen(isWin) {
+            overlayScreen.classList.remove('hidden');
+            const iconContainer = document.getElementById('overlayIconContainer');
+            const icon = document.getElementById('overlayIcon');
+            const title = document.getElementById('overlayTitle');
+            const msg = document.getElementById('overlayMessage');
+
+            if (isWin) {
+                iconContainer.className = "w-20 h-20 mx-auto rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center mb-6 shadow-lg shadow-purple-500/20";
+                icon.setAttribute('data-lucide', 'trophy');
+                title.innerText = "¡SAYDA GANÓ!";
+                title.className = "cyber-font text-2xl font-black text-purple-400 mb-2 tracking-widest";
+                msg.innerText = "¡Increíble! Has dominado la torre de bloques cuadrados a la perfección.";
+            } else {
+                iconContainer.className = "w-20 h-20 mx-auto rounded-full bg-red-500/20 text-red-500 flex items-center justify-center mb-6 shadow-lg shadow-red-500/20";
+                icon.setAttribute('data-lucide', 'x-circle');
+                title.innerText = "¡GAME OVER!";
+                title.className = "cyber-font text-2xl font-black text-red-500 mb-2 tracking-widest";
+                msg.innerText = `Lograste llegar hasta el nivel ${currentLevel}. ¡Vuelve a intentarlo!`;
+            }
+            lucide.createIcons();
+        }
+
+        // --- MANEJADOR DE INSTALACIÓN PWA (Android / PC) ---
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            // Evitar que el navegador muestre automáticamente el banner de instalación estándar
+            e.preventDefault();
+            deferredPrompt = e;
+            // Mostrar nuestro propio botón diseñado con el logo de "S"
+            btnInstall.classList.remove('hidden');
+        });
+
+        btnInstall.addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    console.log('User accepted the install prompt');
+                }
+                deferredPrompt = null;
+                btnInstall.classList.add('hidden');
+            } else {
+                // Mensaje en caso de que ya esté instalada o no sea compatible directamente
+                alert("Para instalar en tu Android: toca los 3 puntos de tu navegador (Chrome) y presiona 'Añadir a pantalla de inicio' o 'Instalar App'. ¡Te quedará con el logo morado y la S blanca!");
+            }
+        });
+
+        // --- ENLACE DE BOTONES ---
+        document.getElementById('btnPlayGame').addEventListener('click', () => {
+            welcomeScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            gameActive = true;
+            initGame();
+        });
+
+        document.getElementById('btnExitGame').addEventListener('click', () => {
+            if (gameLoopTimer) clearInterval(gameLoopTimer);
+            gameActive = false;
+            gameScreen.classList.add('hidden');
+            showWelcomeScreen();
+        });
+
+        document.getElementById('btnTryAgain').addEventListener('click', () => {
+            overlayScreen.classList.add('hidden');
+            gameActive = true;
+            initGame();
+        });
+
+        document.getElementById('btnExitToMenu').addEventListener('click', () => {
+            overlayScreen.classList.add('hidden');
+            gameScreen.classList.add('hidden');
+            showWelcomeScreen();
+        });
+
+        // --- REGISTRO DE EVENTOS TÁCTILES / TECLADO ---
+        document.getElementById('gameTouchArea').addEventListener('click', () => {
+            if (gameActive) {
+                handleStackAction();
+            }
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (gameActive) {
+                    handleStackAction();
+                }
+            }
+        });
+
+        // --- INICIO AUTOMÁTICO ---
+        window.onload = function () {
+            startAutomaticIntro();
+        }
+    </script>
+</body>
+</html>
