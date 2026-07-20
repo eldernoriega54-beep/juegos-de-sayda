@@ -1,0 +1,16 @@
+{
+  "name": "Juegos de Sayda",
+  "short_name": "Sayda Games",
+  "description": "Una colección de juegos divertidos: Torre de Bloques, Tiro al Arco, Ajedrez, Tetris y Simón Dice.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#030712",
+  "theme_color": "#030712",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juegos de Sayda</title>
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon.png">
+    <meta name="theme-color" content="#030712">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icon.png">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chess Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Press+Start+2P&family=Share+Tech+Mono&display=swap');
+
+        * { box-sizing: border-box; }
+
+        body {
+            background-color: #030712;
+            color: #f3f4f6;
+            font-family: 'Share Tech Mono', monospace;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            transition: background-color 0.5s ease, color 0.5s ease;
+        }
+        body.light-mode { background-color: #f3f4f6; color: #111827; }
+        .light-mode .glass-panel { background: rgba(255,255,255,0.75) !important; border-color: rgba(168,85,247,0.4) !important; color: #111827; }
+        .light-mode .text-gray-300, .light-mode .text-gray-400 { color: #4b5563 !important; }
+        .light-mode .text-white { color: #111827 !important; }
+        .light-mode .bg-gray-950, .light-mode .game-screen { background-color: #f3f4f6 !important; }
+        .light-mode .bg-gray-900\/80 { background-color: rgba(229,231,235,0.9) !important; }
+        .light-mode .block-off { background-color: #d1d5db; border-color: #9ca3af; }
+
+        .arcade-font { font-family: 'Press Start 2P', cursive; }
+        .cyber-font { font-family: 'Orbitron', sans-serif; }
+
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.75);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(168, 85, 247, 0.2);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        .slide-up { animation: slideUp 0.5s cubic-bezier(0.16,1,0.3,1) both; }
+        @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+        @keyframes slideUp { from{transform:translateY(30px);opacity:0} to{transform:translateY(0);opacity:1} }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #a855f7; border-radius: 3px; }
+
+        /* Tower blocks */
+        .block-square { aspect-ratio:1/1; border-radius:4px; }
+        .block-on { background:linear-gradient(135deg,#a855f7,#ec4899); border:1px solid #fff; box-shadow:0 0 8px #a855f7; }
+        .block-off { background-color:#111827; border:1px solid #1f2937; }
+
+        /* Simon */
+        .simon-btn { transition:filter 0.1s, transform 0.1s; filter:brightness(0.6); cursor:pointer; }
+        .simon-btn.active { filter:brightness(1.6) drop-shadow(0 0 18px currentColor); transform:scale(0.94); }
+
+        /* ========== ANIMACIÓN SVG CARGA ========== */
+        #loadingOverlay {
+            position: fixed; inset: 0; z-index: 200;
+            background: #030712;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            transition: opacity 0.5s ease;
+        }
+        #loadingOverlay.hidden { display: none; }
+
+        .s-svg-text {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 90px;
+            font-weight: 900;
+            text-anchor: middle;
+        }
+
+        /* Chess Highlights */
+        .highlight-valid {
+            position: relative;
+        }
+        .highlight-valid::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-color: rgba(168, 85, 247, 0.4); /* purple */
+            box-shadow: inset 0 0 10px rgba(168, 85, 247, 0.8);
+            pointer-events: none;
+        }
+        .highlight-check {
+            position: relative;
+        }
+        .highlight-check::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-color: rgba(239, 68, 68, 0.5); /* red */
+            box-shadow: inset 0 0 15px rgba(239, 68, 68, 1);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="select-none relative">
+
+    <!-- ===== OVERLAY DE CARGA SVG ===== -->
+    <div id="loadingOverlay" class="hidden">
+        <svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+            <defs>
+                <linearGradient id="sGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" style="stop-color:#a855f7"/>
+                    <stop offset="100%" style="stop-color:#ec4899"/>
+                </linearGradient>
+                <clipPath id="waveClip">
+                    <path id="wavePath" d="M-10,20 Q30,0 70,20 Q110,40 150,20 L150,130 L-10,130 Z"/>
+                </clipPath>
+            </defs>
+            <!-- S de fondo tenue -->
+            <text class="s-svg-text" x="60" y="98" style="fill:rgba(168,85,247,0.15);">S</text>
+            <!-- S coloreada recortada por la ola -->
+            <text class="s-svg-text" x="60" y="98" style="fill:url(#sGrad);filter:drop-shadow(0 0 14px #a855f7);" clip-path="url(#waveClip)">S</text>
+        </svg>
+        <p class="cyber-font text-purple-400 text-sm mt-4 animate-pulse tracking-widest">CARGANDO...</p>
+    </div>
+
+    <!-- ===== MODAL NOVEDADES (UNA VEZ) ===== -->
+    <div id="updatesModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-md rounded-2xl p-6 slide-up border-t-2 border-purple-500 relative">
+            <button onclick="closeUpdates()" class="absolute top-4 right-4 text-gray-400 hover:text-white p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+            <div class="w-14 h-14 mx-auto bg-gradient-to-br from-purple-600 to-pink-500 rounded-full flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(236,72,153,0.5)]">
+                <i data-lucide="sparkles" class="text-white w-7 h-7"></i>
+            </div>
+            <h2 class="cyber-font text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400 mb-4 text-center">¡Actualización v2.0!</h2>
+            <div class="text-gray-300 text-sm space-y-2 mb-6">
+                <p>✨ <b>Nueva Interfaz:</b> Diseño moderno con glassmorphism.</p>
+                <p>🏹 <b>Tiro al Arco:</b> ¡Físicas realistas y retos!</p>
+                <p>♟️ <b>Ajedrez:</b> Bot con 3 dificultades o juega local con amigo.</p>
+                <p>🧩 <b>Tetris:</b> El clásico de siempre, ahora integrado.</p>
+                <p>🧠 <b>Simón Dice:</b> Mejora tu memoria con colores y sonidos.</p>
+                <p>⚙️ <b>Ajustes:</b> Modo oscuro/claro y configuración de la app.</p>
+            </div>
+            <button onclick="closeUpdates()" class="w-full py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 text-white font-bold rounded-xl cyber-font">¡Vamos! 🚀</button>
+        </div>
+    </div>
+
+    <!-- ===== MODAL AJUSTES ===== -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-sm rounded-2xl p-6 slide-up border-t border-gray-600">
+            <div class="flex justify-between items-center mb-5">
+                <h2 class="cyber-font text-xl font-bold">⚙️ Ajustes</h2>
+                <button onclick="toggleSettings(false)" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="space-y-4">
+                <!-- Tema -->
+                <div class="flex items-center justify-between p-3 bg-gray-800/60 rounded-xl border border-gray-700">
+                    <span class="flex items-center gap-2 text-sm"><i data-lucide="moon" class="w-4 h-4 text-purple-400"></i> Tema</span>
+                    <button id="btnThemeToggle" onclick="toggleTheme()" class="w-12 h-6 rounded-full relative transition-all bg-purple-600">
+                        <div id="themeKnob" class="w-5 h-5 bg-white rounded-full absolute top-0.5 left-0.5 transition-transform translate-x-6"></div>
+                    </button>
+                </div>
+                <!-- PWA Install -->
+                <div id="pwaInstallContainer" class="hidden p-4 bg-purple-900/30 rounded-xl border border-purple-500/30 text-sm text-purple-200">
+                    <h4 class="font-bold flex items-center gap-2 mb-2"><i data-lucide="smartphone" class="w-4 h-4"></i> Instalar App</h4>
+                    <p id="pwaInstructions" class="text-xs mb-3 text-purple-300">Para una mejor experiencia, instala la app.</p>
+                    <button id="btnInstallPwa" class="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-lg transition hidden">Instalar Ahora</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MENÚ PRINCIPAL ===== -->
+    <div id="screenWelcome" class="fixed inset-0 z-30 flex flex-col items-center justify-center px-4 fade-in overflow-y-auto py-10">
+        <!-- Botón ajustes -->
+        <button onclick="toggleSettings(true)" class="fixed top-4 right-4 p-2 glass-panel rounded-full hover:bg-white/10 transition z-40 text-gray-300">
+            <i data-lucide="settings" class="w-5 h-5"></i>
+        </button>
+
+        <div class="w-full max-w-md space-y-5">
+            <!-- Logo -->
+            <div class="text-center glass-panel rounded-3xl p-7 slide-up">
+                <div class="w-20 h-20 mx-auto bg-gradient-to-br from-purple-600 via-fuchsia-500 to-pink-500 rounded-2xl flex items-center justify-center mb-4 shadow-[0_0_30px_rgba(168,85,247,0.45)] relative overflow-hidden group">
+                    <div class="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
+                    <span class="cyber-font text-4xl font-black text-white">S</span>
+                </div>
+                <h1 class="cyber-font text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400 mb-1">SAYDA HUB</h1>
+                <p class="text-gray-400 text-xs">Elige tu aventura</p>
+            </div>
+
+            <!-- Juegos -->
+            <div class="grid gap-3">
+                <button onclick="launchGame('Tower')" class="group glass-panel rounded-2xl p-4 flex items-center gap-4 hover:border-purple-500 hover:scale-[1.01] transition-all">
+                    <div class="w-11 h-11 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0"><i data-lucide="layers" class="w-5 h-5 group-hover:animate-bounce"></i></div>
+                    <div class="text-left flex-1 min-w-0"><h3 class="font-bold cyber-font text-base text-white">Torre de Bloques</h3><p class="text-xs text-gray-400 truncate">Apila cuadrados al ritmo.</p></div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 group-hover:text-purple-400 transition-colors shrink-0"></i>
+                </button>
+
+                <button onclick="launchGame('Archery')" class="group glass-panel rounded-2xl p-4 flex items-center gap-4 hover:border-blue-500 hover:scale-[1.01] transition-all">
+                    <div class="w-11 h-11 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0"><i data-lucide="crosshair" class="w-5 h-5 group-hover:animate-pulse"></i></div>
+                    <div class="text-left flex-1 min-w-0"><h3 class="font-bold cyber-font text-base text-white">Tiro al Arco</h3><p class="text-xs text-gray-400 truncate">Físicas y precisión real.</p></div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 group-hover:text-blue-400 transition-colors shrink-0"></i>
+                </button>
+
+                <button onclick="showChessSetup()" class="group glass-panel rounded-2xl p-4 flex items-center gap-4 hover:border-amber-500 hover:scale-[1.01] transition-all">
+                    <div class="w-11 h-11 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0"><i data-lucide="crown" class="w-5 h-5 group-hover:scale-110 transition-transform"></i></div>
+                    <div class="text-left flex-1 min-w-0"><h3 class="font-bold cyber-font text-base text-white">Ajedrez</h3><p class="text-xs text-gray-400 truncate">Bot (3 niveles) o con amigo.</p></div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 group-hover:text-amber-400 transition-colors shrink-0"></i>
+                </button>
+
+                <button onclick="launchGame('Tetris')" class="group glass-panel rounded-2xl p-4 flex items-center gap-4 hover:border-cyan-500 hover:scale-[1.01] transition-all">
+                    <div class="w-11 h-11 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0"><i data-lucide="layout-grid" class="w-5 h-5"></i></div>
+                    <div class="text-left flex-1 min-w-0"><h3 class="font-bold cyber-font text-base text-white">Tetris</h3><p class="text-xs text-gray-400 truncate">Rompecabezas arcade retro.</p></div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 group-hover:text-cyan-400 transition-colors shrink-0"></i>
+                </button>
+
+                <button onclick="launchGame('Simon')" class="group glass-panel rounded-2xl p-4 flex items-center gap-4 hover:border-emerald-500 hover:scale-[1.01] transition-all">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><i data-lucide="cpu" class="w-5 h-5 group-hover:animate-pulse"></i></div>
+                    <div class="text-left flex-1 min-w-0"><h3 class="font-bold cyber-font text-base text-white">Simón Dice</h3><p class="text-xs text-gray-400 truncate">Memoria de colores y sonidos.</p></div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 group-hover:text-emerald-400 transition-colors shrink-0"></i>
+                </button>
+            </div>
+
+            <p class="text-center text-gray-600 text-[9px] arcade-font">SAYDA CHINCHILLA • PREMIUM SYSTEM</p>
+        </div>
+    </div>
+
+    <!-- ===== TORRE DE BLOQUES ===== -->
+    <div id="screenTower" class="hidden game-screen fixed inset-0 z-20 flex flex-col bg-gray-950">
+        <header class="w-full py-3 px-5 flex items-center justify-between border-b border-gray-800 bg-gray-900/80 backdrop-blur-md">
+            <button onclick="exitGame('Tower')" class="text-gray-400 hover:text-white"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+            <div class="cyber-font text-lg font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400" id="headerLevel">Nivel 1</div>
+            <div class="w-5"></div>
+        </header>
+        <main id="towerTouchArea" class="flex-grow flex items-center justify-center p-4 cursor-pointer">
+            <div class="w-full max-w-[min(320px,calc(70vh*8/15))] aspect-[8/15] bg-gray-900/60 border border-gray-700 rounded-2xl p-2 shadow-2xl flex flex-col relative overflow-hidden">
+                <div id="gameGrid" class="grid grid-cols-8 gap-0.5 w-full h-full"></div>
+                <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-5"><span class="cyber-font text-lg text-white font-bold">Toca para jugar</span></div>
+            </div>
+        </main>
+        <div id="gameOverlay" class="hidden fixed inset-0 bg-black/90 z-40 flex items-center justify-center p-6">
+            <div class="max-w-xs w-full glass-panel p-6 rounded-3xl text-center">
+                <h4 id="overlayTitle" class="cyber-font text-2xl font-black text-purple-400 mb-2">FIN</h4>
+                <p id="overlayMessage" class="text-sm text-gray-300 mb-6">...</p>
+                <button onclick="TowerGame.start(); document.getElementById('gameOverlay').classList.add('hidden')" class="w-full py-3 bg-purple-600 text-white font-bold rounded-xl mb-3 hover:bg-purple-500">Reintentar 🔄</button>
+                <button onclick="exitGame('Tower')" class="w-full py-3 bg-gray-800 text-gray-300 rounded-xl border border-gray-700 hover:bg-gray-700">Salir al Menú</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== TIRO AL ARCO ===== -->
+    <!-- Conservamos los IDs que archery.js necesita -->
+    <div id="screenArchery" class="hidden game-screen fixed inset-0 z-20 flex flex-col bg-gray-950">
+        <!-- Botón salir flotante -->
+        <div class="absolute top-4 left-4 z-30">
+            <button onclick="exitGame('Archery')" class="glass-panel px-3 py-2 rounded-xl text-gray-300 hover:text-white flex items-center gap-2 text-sm border border-gray-700">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i> Salir
+            </button>
+        </div>
+        <!-- Status y munición flotantes -->
+        <div class="absolute top-4 right-4 z-30 flex items-center gap-3">
+            <div class="glass-panel px-3 py-2 rounded-xl text-sm border border-gray-700">
+                🏹 <span id="ammo-count" class="font-bold text-blue-400">7</span>
+            </div>
+            <div id="game-status" class="glass-panel px-3 py-2 rounded-xl text-xs font-bold text-cyan-400 border border-gray-700">NIVEL 1</div>
+        </div>
+        <!-- Canvas relativo al contenedor -->
+        <div id="archery-container" class="relative w-full h-full">
+            <canvas id="archery-board" class="w-full h-full block"></canvas>
+            <!-- Mensajes flotantes de aciertos -->
+            <div id="archery-messages" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+        </div>
+    </div>
+
+    <!-- ===== MODAL SETUP AJEDREZ ===== -->
+    <div id="chessSetupModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-sm rounded-2xl p-6 slide-up border-t border-amber-500/40">
+            <div class="flex justify-between items-center mb-5">
+                <h2 class="cyber-font text-xl font-bold text-amber-400">♟ Ajedrez</h2>
+                <button onclick="document.getElementById('chessSetupModal').classList.add('hidden')" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">Modo de Juego</label>
+                    <select id="chessMode" class="w-full bg-gray-800 border border-gray-700 rounded-lg p-2 text-white text-sm" onchange="document.getElementById('diffContainer').style.display = this.value === 'bot' ? 'block' : 'none'">
+                        <option value="bot">vs Bot</option>
+                        <option value="friend">con Amigo</option>
+                    </select>
+                </div>
+                <div id="diffContainer">
+                    <label class="block text-sm text-gray-400 mb-1">Dificultad (Bot)</label>
+                    <select id="chessDiff" class="w-full bg-gray-800 border border-gray-700 rounded-lg p-2 text-white text-sm">
+                        <option value="basico">Básico</option>
+                        <option value="medio" selected>Medio</option>
+                        <option value="alto_rendimiento">Alto Rendimiento</option>
+                    </select>
+                </div>
+                <button onclick="startChessFromSetup()" class="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-lg text-white font-bold text-sm cyber-font">¡JUGAR!</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== AJEDREZ ===== -->
+    <div id="screenChess" class="hidden game-screen fixed inset-0 z-20 flex flex-col bg-gray-950 overflow-y-auto">
+        <header class="w-full py-3 px-5 flex items-center justify-between border-b border-gray-800 bg-gray-900/80 backdrop-blur-md shrink-0">
+            <button onclick="exitGame('Chess')" class="text-gray-400 hover:text-white"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+            <div class="cyber-font text-lg font-bold text-amber-400">♟ Ajedrez</div>
+            <div class="w-5"></div>
+        </header>
+        <main class="flex-grow flex flex-col items-center justify-center p-4 gap-4 w-full h-full">
+            <!-- Tablero -->
+            <div class="w-full max-w-2xl lg:max-w-3xl bg-white rounded-xl shadow-2xl overflow-hidden">
+                <div id="chessBoard" style="width:100%;"></div>
+            </div>
+            <div id="chessStatus" class="text-center cyber-font text-sm font-bold text-white bg-gray-800/80 px-4 py-2 rounded-xl max-w-sm w-full">Iniciando...</div>
+        </main>
+    </div>
+
+    <!-- ===== TETRIS ===== -->
+    <div id="screenTetris" class="hidden game-screen fixed inset-0 z-20 flex flex-col bg-gray-950">
+        <header class="w-full py-3 px-5 flex items-center justify-between border-b border-gray-800 bg-gray-900/80 backdrop-blur-md">
+            <button onclick="exitGame('Tetris')" class="text-gray-400 hover:text-white"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+            <div class="cyber-font text-lg font-bold text-cyan-400">🧩 Tetris</div>
+            <div class="cyber-font text-sm text-white bg-gray-800 px-3 py-1 rounded-lg">Pts: <span id="tetrisScore">0</span></div>
+        </header>
+        <main class="flex-grow flex flex-col items-center justify-center gap-4 p-4">
+            <div class="relative">
+                <canvas id="tetrisCanvas" class="block rounded-xl border-2 border-gray-700 shadow-[0_0_30px_rgba(6,182,212,0.2)]"></canvas>
+                <div id="tetrisOverlay" class="hidden absolute inset-0 bg-black/85 flex flex-col items-center justify-center rounded-xl">
+                    <h2 class="cyber-font text-2xl text-cyan-400 mb-2 drop-shadow">GAME OVER</h2>
+                    <p class="text-gray-300 text-sm mb-5">Puntuación: <span id="tetrisFinalScore" class="text-white font-bold">0</span></p>
+                    <button onclick="Tetris.start()" class="bg-cyan-600 hover:bg-cyan-500 px-8 py-3 rounded-xl text-white font-bold cyber-font">Reintentar</button>
+                </div>
+            </div>
+            <!-- Controles móvil -->
+            <div class="flex gap-4 sm:hidden">
+                <button onclick="dispatchKey('ArrowLeft')" class="p-4 glass-panel rounded-full text-white active:bg-white/20"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+                <button onclick="dispatchKey('ArrowDown')" class="p-4 glass-panel rounded-full text-white active:bg-white/20"><i data-lucide="arrow-down" class="w-5 h-5"></i></button>
+                <button onclick="dispatchKey('ArrowUp')" class="p-4 bg-cyan-700 rounded-full text-white active:bg-cyan-600"><i data-lucide="rotate-cw" class="w-5 h-5"></i></button>
+                <button onclick="dispatchKey('ArrowRight')" class="p-4 glass-panel rounded-full text-white active:bg-white/20"><i data-lucide="arrow-right" class="w-5 h-5"></i></button>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===== SIMÓN DICE ===== -->
+    <div id="screenSimon" class="hidden game-screen fixed inset-0 z-20 flex flex-col bg-gray-950">
+        <header class="w-full py-3 px-5 flex items-center justify-between border-b border-gray-800 bg-gray-900/80 backdrop-blur-md">
+            <button onclick="exitGame('Simon')" class="text-gray-400 hover:text-white"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+            <div class="cyber-font text-lg font-bold text-emerald-400" id="simonLevel">Nivel: 0</div>
+            <div class="w-5"></div>
+        </header>
+        <main class="flex-grow flex items-center justify-center p-4 relative">
+            <div class="grid grid-cols-2 gap-3 p-5 bg-gray-900/50 rounded-full border-2 border-gray-800 shadow-[0_0_50px_rgba(16,185,129,0.08)]">
+                <div id="simon-btn-green"  class="simon-btn w-32 h-32 md:w-40 md:h-40 bg-green-500  rounded-tl-full border-4 border-gray-950"></div>
+                <div id="simon-btn-red"    class="simon-btn w-32 h-32 md:w-40 md:h-40 bg-red-500    rounded-tr-full border-4 border-gray-950"></div>
+                <div id="simon-btn-yellow" class="simon-btn w-32 h-32 md:w-40 md:h-40 bg-yellow-400 rounded-bl-full border-4 border-gray-950"></div>
+                <div id="simon-btn-blue"   class="simon-btn w-32 h-32 md:w-40 md:h-40 bg-blue-500   rounded-br-full border-4 border-gray-950"></div>
+            </div>
+            <!-- Overlay inicio -->
+            <div id="simonStartOverlay" class="absolute inset-0 bg-black/70 flex items-center justify-center">
+                <button onclick="document.getElementById('simonStartOverlay').classList.add('hidden'); Simon.start()" class="cyber-font bg-emerald-600 hover:bg-emerald-500 px-8 py-4 rounded-xl text-white text-xl font-black shadow-lg hover:scale-105 transition-transform">
+                    INICIAR 🧠
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <!-- Scripts Juegos -->
+    <script src="tower.js"></script>
+    <script src="chess.js"></script>
+    <script src="tetris.js"></script>
+    <script src="simon.js"></script>
+    <script src="archery.js"></script>
+
+    <script>
+        // ===== INICIALIZAR ICONOS =====
+        lucide.createIcons();
+
+        // ===== AUDIO GLOBAL =====
+        // audioCtx global es requerido por archery.js
+        let audioCtx = null;
+        class RetroAudio {
+            constructor() { this.ctx = null; }
+            init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+            playTone(f,d,t='square',v=0.08){
+                this.init(); if(!this.ctx) return;
+                const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+                o.type=t; o.frequency.setValueAtTime(f,this.ctx.currentTime);
+                g.gain.setValueAtTime(v,this.ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+d);
+                o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime+d);
+            }
+            playHit(l){ this.playTone(300+(l*22),0.12,'triangle',0.12); }
+            playMiss(){ this.playTone(100,0.5,'sawtooth',0.15); }
+            playWinSound(){
+                this.init(); if(!this.ctx) return;
+                const notes = [400, 500, 600, 800];
+                notes.forEach((f, i) => {
+                    const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+                    o.type='triangle'; o.frequency.setValueAtTime(f, this.ctx.currentTime + (i*0.15));
+                    g.gain.setValueAtTime(0.15, this.ctx.currentTime + (i*0.15));
+                    g.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + (i*0.15) + 0.15);
+                    o.connect(g); g.connect(this.ctx.destination);
+                    o.start(this.ctx.currentTime + (i*0.15)); o.stop(this.ctx.currentTime + (i*0.15) + 0.15);
+                });
+            }
+        }
+        const globalAudio = new RetroAudio();
+        window.playWinSound = () => globalAudio.playWinSound();
+        // Exponer audioCtx para archery.js (lo usa directamente)
+        // Se inicializa en el primer gesto del usuario
+        document.addEventListener('click', () => {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }, { once: false });
+
+        // ===== INIT TOWER =====
+        TowerGame.init('gameGrid','headerLevel', globalAudio);
+
+        // ===== INIT TETRIS =====
+        Tetris.init('tetrisCanvas','tetrisScore','tetrisOverlay');
+
+        // ===== INIT SIMON =====
+        Simon.bindEvents();
+
+        // ===== INIT ARCHERY =====
+        // archery.js usa IDs propios. Lo inicializamos al lanzar.
+        function initArcheryGame() {
+            // Detener loop anterior si existe
+            if (archeryActive) {
+                archeryActive = false;
+                cancelAnimationFrame(archeryAFR);
+            }
+            archeryCanvas = document.getElementById('archery-board');
+            archeryCtx = archeryCanvas.getContext('2d');
+            archeryMode = 'arcade'; // modo arcade para juego libre
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            archeryLevel = 1;
+            startLevel();
+            archeryActive = true;
+            setupArcheryInput();
+            lastTime = performance.now();
+            archeryAFR = requestAnimationFrame(archeryLoop);
+        }
+
+        // Override stopArcheryGame para que funcione en el nuevo hub
+        // (la versión original del archery.js intenta manipular IDs que no existen)
+        function stopArcheryGame() {
+            archeryActive = false;
+            cancelAnimationFrame(archeryAFR);
+            window.removeEventListener('resize', resizeCanvas);
+            // Mostrar un mensaje simple en overlay
+            setTimeout(() => exitGame('Archery'), 500);
+        }
+
+        // ===== NOVEDADES (1 VEZ) =====
+        if (!localStorage.getItem('saydaHubV2shown')) {
+            document.getElementById('updatesModal').classList.remove('hidden');
+            localStorage.setItem('saydaHubV2shown', '1');
+        }
+        function closeUpdates() {
+            document.getElementById('updatesModal').classList.add('hidden');
+        }
+
+        // ===== TEMA =====
+        let isLightMode = localStorage.getItem('saydaLightMode') === 'true';
+        applyTheme();
+        function toggleTheme() {
+            isLightMode = !isLightMode;
+            localStorage.setItem('saydaLightMode', String(isLightMode));
+            applyTheme();
+        }
+        function applyTheme() {
+            document.body.classList.toggle('light-mode', isLightMode);
+            const knob = document.getElementById('themeKnob');
+            const btn  = document.getElementById('btnThemeToggle');
+            if (isLightMode) {
+                knob.classList.remove('translate-x-6'); knob.classList.add('translate-x-0');
+                btn.classList.replace('bg-purple-600','bg-gray-300');
+            } else {
+                knob.classList.remove('translate-x-0'); knob.classList.add('translate-x-6');
+                btn.classList.replace('bg-gray-300','bg-purple-600');
+            }
+        }
+
+        // ===== AJUSTES MODAL =====
+        function toggleSettings(show) {
+            document.getElementById('settingsModal').classList.toggle('hidden', !show);
+        }
+
+        // ===== PWA =====
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', e => {
+            e.preventDefault(); deferredPrompt = e;
+            document.getElementById('pwaInstallContainer').classList.remove('hidden');
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+            if (isIOS) {
+                document.getElementById('pwaInstructions').innerText = "iOS: Toca 'Compartir' → 'Agregar a pantalla de inicio'.";
+            } else {
+                document.getElementById('pwaInstructions').innerText = "Android/PC: Toca el botón para instalar la app.";
+                document.getElementById('btnInstallPwa').classList.remove('hidden');
+            }
+        });
+        document.getElementById('btnInstallPwa').addEventListener('click', async () => {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            await deferredPrompt.userChoice;
+            deferredPrompt = null;
+            document.getElementById('pwaInstallContainer').classList.add('hidden');
+        });
+
+        // ===== HELPER TECLA =====
+        function dispatchKey(key) {
+            document.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles:true}));
+        }
+
+        // ===== ANIMACIÓN CARGA SVG (JS puro - compatible con todos los navegadores) =====
+        let waveAnimId = null;
+        function startWaveAnimation() {
+            const wavePath = document.getElementById('wavePath');
+            if (!wavePath) return;
+            let t = 0;
+            function animate() {
+                t += 0.04;
+                // Ola que baja (la S desaparece de arriba hacia abajo) y luego sube (reaparece)
+                // offset va de -20 a 140 (fuera de vista arriba/abajo)
+                const offset = 60 + 80 * Math.sin(t); // oscila entre -20 y 140
+                const wave = 18 * Math.sin(t * 2); // amplitud de la ola
+                const d = `M-10,${offset+wave} Q30,${offset-wave} 70,${offset+wave} Q110,${offset+wave*2} 150,${offset-wave} L150,140 L-10,140 Z`;
+                wavePath.setAttribute('d', d);
+                waveAnimId = requestAnimationFrame(animate);
+            }
+            animate();
+        }
+        function stopWaveAnimation() {
+            if (waveAnimId) { cancelAnimationFrame(waveAnimId); waveAnimId = null; }
+        }
+
+        // ===== ANIMACIÓN CARGA - SHOW/HIDE =====
+        function showLoader() {
+            const el = document.getElementById('loadingOverlay');
+            el.classList.remove('hidden');
+            el.style.opacity = '1';
+            startWaveAnimation();
+        }
+        function hideLoader(cb) {
+            const el = document.getElementById('loadingOverlay');
+            el.style.opacity = '0';
+            setTimeout(() => {
+                el.classList.add('hidden');
+                el.style.opacity = '1';
+                stopWaveAnimation();
+                if (cb) cb();
+            }, 500);
+        }
+
+        // ===== LANZAR JUEGO =====
+        function launchGame(name) {
+            showLoader();
+            setTimeout(() => {
+                document.getElementById('screenWelcome').classList.add('hidden');
+                const screen = document.getElementById('screen' + name);
+                screen.classList.remove('hidden');
+                screen.dataset.active = '1';
+
+                if (name === 'Tower')  TowerGame.start();
+                if (name === 'Tetris') Tetris.start();
+                if (name === 'Simon')  document.getElementById('simonStartOverlay').classList.remove('hidden');
+                if (name === 'Chess')  ChessGame.start(
+                    document.getElementById('chessMode').value,
+                    document.getElementById('chessDiff').value
+                );
+                if (name === 'Archery') {
+                    initArcheryGame();
+                }
+
+                hideLoader();
+            }, 1200); // Duración que permite ver la animación de la S
+        }
+
+        // ===== SALIR DEL JUEGO =====
+        function exitGame(name) {
+            const screen = document.getElementById('screen' + name);
+            screen.classList.add('hidden');
+            delete screen.dataset.active;
+            document.getElementById('screenWelcome').classList.remove('hidden');
+
+            if (name === 'Tower')   TowerGame.stop();
+            if (name === 'Tetris')  Tetris.stop();
+            if (name === 'Simon')   Simon.stop();
+            if (name === 'Archery') {
+                archeryActive = false;
+                cancelAnimationFrame(archeryAFR);
+                window.removeEventListener('resize', resizeCanvas);
+            }
+        }
+
+        // ===== AJUSTES AJEDREZ =====
+        function showChessSetup() {
+            document.getElementById('chessSetupModal').classList.remove('hidden');
+        }
+        function startChessFromSetup() {
+            document.getElementById('chessSetupModal').classList.add('hidden');
+            launchGame('Chess');
+        }
+    </script>
+</body>
+</html>
